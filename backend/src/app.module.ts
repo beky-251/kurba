@@ -8,6 +8,8 @@ import { PrismaModule } from './prisma/prisma.module';
 import { VerificationModule } from './verification/verification.module';
 import { AuthModule } from './auth/auth.module';
 import { BusinessModule } from './business/business.module';
+import { EncryptionModule } from './common/encryption.module';
+import { ProvidersModule } from './providers/providers.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -24,6 +26,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         limit: 60,
       },
     ]),
+    EncryptionModule,
+    ProvidersModule,
     PrismaModule,
     VerificationModule,
     AuthModule,
