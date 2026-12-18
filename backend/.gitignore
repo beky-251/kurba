@@ -1,0 +1,23 @@
+
+# NestJS Observe key pair
+.env
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Generated Prisma Client
+src/generated/prisma/
+# Dependencies
+node_modules/
+# Build output
+dist/
+coverage/
+# TypeScript cache
+*.tsbuildinfo
+# Local environment
+
+# Local AI development skills
+.agents/
+.claude/
