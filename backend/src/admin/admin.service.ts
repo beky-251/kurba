@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { ReviewMerchantAccountDto } from './dto/review-merchant-account.dto';
 
 const reviewedMerchantAccountSelect = {
@@ -23,7 +24,10 @@ const reviewedMerchantAccountSelect = {
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+  ) {}
 
   async reviewMerchantAccount(
     accountId: string,
@@ -99,6 +103,21 @@ export class AdminService {
           id: accountId,
         },
         select: reviewedMerchantAccountSelect,
+      });
+
+      await this.auditService.record(tx, {
+        actorUserId: reviewerUserId,
+        action: approved
+          ? 'MERCHANT_ACCOUNT_APPROVED'
+          : 'MERCHANT_ACCOUNT_REJECTED',
+        targetType: 'MERCHANT_ACCOUNT',
+        targetId: accountId,
+        businessId: merchantAccount.businessId,
+        metadata: {
+          accountStatus: merchantAccount.status,
+          verificationStatus: verificationRecord.status,
+          reasonCode: dto.reasonCode ?? null,
+        },
       });
 
       return {

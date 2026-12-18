@@ -206,6 +206,7 @@ model User {
   memberships BusinessMember[]
 
   accountVerificationReviews AccountVerificationRecord[]
+  auditLogs                   AuditLog[]
 
   verificationRequests    VerificationRequest[]
   emailVerificationTokens EmailVerificationToken[]
@@ -395,4 +396,23 @@ model EmailVerificationToken {
 
   @@index([userId, expiresAt])
   @@map("email_verification_tokens")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(100)
+  targetType  String   @map("target_type") @db.VarChar(100)
+  targetId    String   @map("target_id") @db.VarChar(100)
+  businessId  String?  @map("business_id") @db.Uuid
+  metadata    Json?    @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@index([businessId, createdAt])
+  @@map("audit_logs")
 }

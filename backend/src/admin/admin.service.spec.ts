@@ -1,5 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { AdminService } from './admin.service';
 
 describe('AdminService', () => {
@@ -54,15 +55,23 @@ describe('AdminService', () => {
     ),
   };
 
+  const auditService = {
+    record: jest.fn(),
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
 
-    service = new AdminService(prisma as unknown as PrismaService);
+    service = new AdminService(
+      prisma as unknown as PrismaService,
+      auditService as unknown as AuditService,
+    );
 
     tx.merchantAccount.updateMany.mockResolvedValue({ count: 1 });
     tx.accountVerificationRecord.findFirst.mockResolvedValue(null);
     tx.accountVerificationRecord.create.mockResolvedValue(verificationRecord);
     tx.merchantAccount.findUniqueOrThrow.mockResolvedValue(account);
+    auditService.record.mockResolvedValue({ id: 'audit-uuid' });
   });
 
   it('approves a pending merchant account and records independent review', async () => {
@@ -100,16 +109,50 @@ describe('AdminService', () => {
       }),
     });
 
+    expect(auditService.record).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        actorUserId: reviewerUserId,
+        action: 'MERCHANT_ACCOUNT_APPROVED',
+        targetType: 'MERCHANT_ACCOUNT',
+        targetId: accountId,
+        businessId: account.businessId,
+        metadata: {
+          accountStatus: 'ACTIVE',
+          verificationStatus: 'APPROVED',
+          reasonCode: 'OWNERSHIP_CONFIRMED',
+        },
+      }),
+    );
+
+    const auditInput = auditService.record.mock.calls[0][1];
+    expect(auditInput.metadata).not.toHaveProperty('notes');
+    expect(auditInput.metadata).not.toHaveProperty('accountNumber');
+
     expect(result.merchantAccount).toEqual(account);
     expect(result.verificationRecord).toEqual(verificationRecord);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects a merchant account without activating it', async () => {
-    await service.reviewMerchantAccount(accountId, reviewerUserId, {
-      action: 'REJECT',
-      reasonCode: 'OWNERSHIP_NOT_CONFIRMED',
+  it('rejects a merchant account without activating it and records the rejection', async () => {
+    tx.accountVerificationRecord.create.mockResolvedValue({
+      ...verificationRecord,
+      status: 'REJECTED',
     });
+    tx.merchantAccount.findUniqueOrThrow.mockResolvedValue({
+      ...account,
+      status: 'PENDING',
+      verifiedAt: null,
+    });
+
+    const result = await service.reviewMerchantAccount(
+      accountId,
+      reviewerUserId,
+      {
+        action: 'REJECT',
+        reasonCode: 'OWNERSHIP_NOT_CONFIRMED',
+      },
+    );
 
     expect(tx.merchantAccount.updateMany).toHaveBeenCalledWith({
       where: {
@@ -123,12 +166,23 @@ describe('AdminService', () => {
       }),
     });
 
-    expect(tx.accountVerificationRecord.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        status: 'REJECTED',
-        reviewedByUserId: reviewerUserId,
+    expect(auditService.record).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        actorUserId: reviewerUserId,
+        action: 'MERCHANT_ACCOUNT_REJECTED',
+        targetType: 'MERCHANT_ACCOUNT',
+        targetId: accountId,
+        businessId: account.businessId,
+        metadata: {
+          accountStatus: 'PENDING',
+          verificationStatus: 'REJECTED',
+          reasonCode: 'OWNERSHIP_NOT_CONFIRMED',
+        },
       }),
-    });
+    );
+
+    expect(result.merchantAccount.status).toBe('PENDING');
   });
 
   it('does not review an account that does not exist', async () => {
@@ -142,6 +196,7 @@ describe('AdminService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
 
     expect(tx.accountVerificationRecord.create).not.toHaveBeenCalled();
+    expect(auditService.record).not.toHaveBeenCalled();
   });
 
   it('does not review an account that is not eligible', async () => {
@@ -157,6 +212,7 @@ describe('AdminService', () => {
     ).rejects.toBeInstanceOf(ConflictException);
 
     expect(tx.accountVerificationRecord.create).not.toHaveBeenCalled();
+    expect(auditService.record).not.toHaveBeenCalled();
   });
 
   it('prevents a second completed review', async () => {
@@ -171,6 +227,7 @@ describe('AdminService', () => {
     ).rejects.toBeInstanceOf(ConflictException);
 
     expect(tx.accountVerificationRecord.create).not.toHaveBeenCalled();
+    expect(auditService.record).not.toHaveBeenCalled();
   });
 
   it('does not create a verification record when the account update fails', async () => {
@@ -186,5 +243,20 @@ describe('AdminService', () => {
     ).rejects.toBeInstanceOf(ConflictException);
 
     expect(tx.accountVerificationRecord.create).not.toHaveBeenCalled();
+    expect(auditService.record).not.toHaveBeenCalled();
+  });
+
+  it('propagates audit failures so the database transaction can roll back', async () => {
+    auditService.record.mockRejectedValue(
+      new Error('Audit storage unavailable.'),
+    );
+
+    await expect(
+      service.reviewMerchantAccount(accountId, reviewerUserId, {
+        action: 'APPROVE',
+      }),
+    ).rejects.toThrow('Audit storage unavailable.');
+
+    expect(auditService.record).toHaveBeenCalledTimes(1);
   });
 });
