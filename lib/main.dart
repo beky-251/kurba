@@ -1,8 +1,67 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
+
+import 'features/verification/presentation/scan_verify_page.dart';
 
 void main() {
   runApp(const MyApp());
 }
+
+final appRouter = GoRouter(
+  initialLocation: '/',
+  routes: [
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) {
+        return KurbaNavigationShell(navigationShell: navigationShell);
+      },
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (context, state) => const KurbaHomePage(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/history',
+              builder: (context, state) =>
+                  const KurbaPlaceholderPage(title: 'History'),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/scan',
+              builder: (context, state) => const ScanVerifyPage(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/reports',
+              builder: (context, state) =>
+                  const KurbaPlaceholderPage(title: 'Reports'),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/profile',
+              builder: (context, state) =>
+                  const KurbaPlaceholderPage(title: 'Profile'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ],
+);
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -13,7 +72,7 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'KURBA',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -26,7 +85,52 @@ class MyApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-      home: const KurbaHomePage(),
+      routerConfig: appRouter,
+    );
+  }
+}
+
+class KurbaNavigationShell extends StatelessWidget {
+  const KurbaNavigationShell({required this.navigationShell, super.key});
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: navigationShell,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: navigationShell.currentIndex,
+        onDestinationSelected: (index) {
+          navigationShell.goBranch(
+            index,
+            initialLocation: index == navigationShell.currentIndex,
+          );
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_rounded),
+            label: 'History',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.qr_code_scanner_rounded),
+            label: 'Scan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart_rounded),
+            label: 'Reports',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            label: 'Profile',
+          ),
+        ],
+      ),
     );
   }
 }
@@ -186,8 +290,7 @@ class KurbaHomePage extends StatelessWidget {
                               width: double.infinity,
                               height: 54,
                               child: FilledButton.icon(
-                                onPressed: () =>
-                                    showComingSoon(context, 'Payment scanning'),
+                                onPressed: () => context.go('/scan'),
                                 icon: const Icon(Icons.qr_code_scanner_rounded),
                                 label: const Text(
                                   'Scan payment',
@@ -241,8 +344,7 @@ class KurbaHomePage extends StatelessWidget {
                             ),
                           ),
                           TextButton(
-                            onPressed: () =>
-                                showComingSoon(context, 'Verification history'),
+                            onPressed: () => context.go('/history'),
                             child: const Text('View all'),
                           ),
                         ],
@@ -299,6 +401,48 @@ class KurbaHomePage extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class KurbaPlaceholderPage extends StatelessWidget {
+  const KurbaPlaceholderPage({required this.title, super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title), backgroundColor: MyApp.background),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.construction_rounded,
+                size: 48,
+                color: MyApp.amber,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '$title is coming soon',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: MyApp.navy,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'This section will be developed in a future step.',
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
         ),
       ),
