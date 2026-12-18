@@ -15,7 +15,7 @@ export class AuditLogQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(1000000)
+  @Max(100000)
   page?: number = 1;
 
   @IsOptional()

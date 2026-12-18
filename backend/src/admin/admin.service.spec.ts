@@ -322,6 +322,82 @@ describe('AdminService', () => {
       });
     });
 
+    it('removes sensitive and unapproved metadata fields', async () => {
+      prisma.auditLog.findMany.mockResolvedValue([
+        {
+          action: 'MERCHANT_ACCOUNT_APPROVED',
+          metadata: {
+            accountStatus: 'ACTIVE',
+            verificationStatus: 'APPROVED',
+            reasonCode: 'OWNERSHIP_CONFIRMED',
+            accountNumber: '1234567890',
+            password: 'secret-password',
+            token: 'secret-token',
+            notes: 'Private reviewer notes',
+          },
+        },
+      ]);
+      prisma.auditLog.count.mockResolvedValue(1);
+
+      const result = await service.getAuditLogs({});
+
+      expect(result.items[0].metadata).toEqual({
+        accountStatus: 'ACTIVE',
+        verificationStatus: 'APPROVED',
+        reasonCode: 'OWNERSHIP_CONFIRMED',
+      });
+
+      expect(result.items[0].metadata).not.toHaveProperty('accountNumber');
+      expect(result.items[0].metadata).not.toHaveProperty('password');
+      expect(result.items[0].metadata).not.toHaveProperty('token');
+      expect(result.items[0].metadata).not.toHaveProperty('notes');
+    });
+
+    it('returns null metadata for audit actions without an approved allowlist', async () => {
+      prisma.auditLog.findMany.mockResolvedValue([
+        {
+          action: 'USER_LOGIN',
+          metadata: {
+            accountStatus: 'ACTIVE',
+            password: 'secret-password',
+            token: 'secret-token',
+          },
+        },
+      ]);
+      prisma.auditLog.count.mockResolvedValue(1);
+
+      const result = await service.getAuditLogs({});
+
+      expect(result.items[0].metadata).toBeNull();
+    });
+
+    it('requires both date boundaries when date filtering is used', async () => {
+      const oneSidedQueries = [
+        { from: '2026-12-01T00:00:00.000Z' },
+        { to: '2026-12-18T00:00:00.000Z' },
+      ];
+
+      for (const query of oneSidedQueries) {
+        await expect(service.getAuditLogs(query)).rejects.toThrow(
+          'Both from and to dates must be provided together.',
+        );
+      }
+
+      expect(prisma.auditLog.findMany).not.toHaveBeenCalled();
+      expect(prisma.auditLog.count).not.toHaveBeenCalled();
+    });
+
+    it('rejects date ranges exceeding 366 days', async () => {
+      await expect(
+        service.getAuditLogs({
+          from: '2026-01-01T00:00:00.000Z',
+          to: '2027-01-03T00:00:00.000Z',
+        }),
+      ).rejects.toThrow('The audit log date range cannot exceed 366 days.');
+
+      expect(prisma.auditLog.findMany).not.toHaveBeenCalled();
+      expect(prisma.auditLog.count).not.toHaveBeenCalled();
+    });
     it('applies action, business, actor, and date filters', async () => {
       prisma.auditLog.findMany.mockResolvedValue([]);
       prisma.auditLog.count.mockResolvedValue(0);

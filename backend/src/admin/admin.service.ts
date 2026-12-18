@@ -9,6 +9,54 @@ import { AuditService } from '../audit/audit.service';
 import { ReviewMerchantAccountDto } from './dto/review-merchant-account.dto';
 import { AuditLogQueryDto } from './dto/audit-log-query.dto';
 
+function sanitizeAuditMetadata(
+  action: string,
+  metadata: unknown,
+): Record<string, string | null> | null {
+  const allowedActions = [
+    'MERCHANT_ACCOUNT_APPROVED',
+    'MERCHANT_ACCOUNT_REJECTED',
+  ];
+
+  if (!allowedActions.includes(action)) {
+    return null;
+  }
+  if (
+    typeof metadata !== 'object' ||
+    metadata === null ||
+    Array.isArray(metadata)
+  ) {
+    return null;
+  }
+
+  const source = metadata as Record<string, unknown>;
+  const safe: Record<string, string | null> = {};
+
+  if (
+    typeof source.accountStatus === 'string' &&
+    source.accountStatus.length <= 30
+  ) {
+    safe.accountStatus = source.accountStatus;
+  }
+
+  if (
+    typeof source.verificationStatus === 'string' &&
+    source.verificationStatus.length <= 30
+  ) {
+    safe.verificationStatus = source.verificationStatus;
+  }
+
+  if (
+    source.reasonCode === null ||
+    (typeof source.reasonCode === 'string' &&
+      /^[A-Z0-9_]{1,100}$/.test(source.reasonCode))
+  ) {
+    safe.reasonCode = source.reasonCode as string | null;
+  }
+
+  return Object.keys(safe).length > 0 ? safe : null;
+}
+
 const reviewedMerchantAccountSelect = {
   id: true,
   businessId: true,
@@ -136,9 +184,23 @@ export class AdminService {
     const from = query.from ? new Date(query.from) : undefined;
     const to = query.to ? new Date(query.to) : undefined;
 
+    if (Boolean(from) !== Boolean(to)) {
+      throw new BadRequestException(
+        'Both from and to dates must be provided together.',
+      );
+    }
+
     if (from && to && from > to) {
       throw new BadRequestException(
         'The from date must be earlier than or equal to the to date.',
+      );
+    }
+
+    const maximumDateRangeMs = 366 * 24 * 60 * 60 * 1000;
+
+    if (from && to && to.getTime() - from.getTime() > maximumDateRangeMs) {
+      throw new BadRequestException(
+        'The audit log date range cannot exceed 366 days.',
       );
     }
 
@@ -183,8 +245,13 @@ export class AdminService {
       this.prisma.auditLog.count({ where }),
     ]);
 
+    const safeItems = items.map(({ metadata, ...item }) => ({
+      ...item,
+      metadata: sanitizeAuditMetadata(item.action, metadata),
+    }));
+
     return {
-      items,
+      items: safeItems,
       pagination: {
         page,
         limit,
