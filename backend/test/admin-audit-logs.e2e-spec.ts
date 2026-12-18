@@ -51,7 +51,26 @@ describe('Admin Audit Logs API (e2e)', () => {
     },
   };
 
+  const reviewTxMock = {
+    merchantAccount: {
+      updateMany: jest.fn(),
+      findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+    },
+    accountVerificationRecord: {
+      findFirst: jest.fn(),
+      create: jest.fn(),
+    },
+    auditLog: {
+      create: jest.fn(),
+    },
+  };
+
   const prismaMock = {
+    $transaction: jest.fn(
+      async (callback: (tx: typeof reviewTxMock) => Promise<unknown>) =>
+        callback(reviewTxMock),
+    ),
     user: {
       findFirst: jest.fn(),
     },
@@ -108,6 +127,39 @@ describe('Admin Audit Logs API (e2e)', () => {
 
     prismaMock.merchantAccount.findMany.mockResolvedValue([]);
     prismaMock.merchantAccount.count.mockResolvedValue(0);
+
+    reviewTxMock.merchantAccount.updateMany.mockResolvedValue({ count: 1 });
+    reviewTxMock.merchantAccount.findUnique.mockResolvedValue({
+      id: '123e4567-e89b-42d3-a456-426614174020',
+    });
+    reviewTxMock.merchantAccount.findUniqueOrThrow.mockResolvedValue({
+      id: '123e4567-e89b-42d3-a456-426614174020',
+      businessId: '123e4567-e89b-42d3-a456-426614174021',
+      branchId: null,
+      providerId: '123e4567-e89b-42d3-a456-426614174022',
+      accountName: 'Main Merchant Account',
+      maskedAccountNumber: '****1234',
+      currency: 'ETB',
+      status: 'ACTIVE',
+      isDefault: true,
+      verifiedAt: new Date('2026-12-18T12:00:00.000Z'),
+    });
+
+    reviewTxMock.accountVerificationRecord.findFirst.mockResolvedValue(null);
+    reviewTxMock.accountVerificationRecord.create.mockResolvedValue({
+      id: '123e4567-e89b-42d3-a456-426614174023',
+      merchantAccountId: '123e4567-e89b-42d3-a456-426614174020',
+      method: 'ADMIN_MANUAL_REVIEW',
+      evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+      evidenceReference: 'provider-confirmation-2026-001',
+      status: 'APPROVED',
+      reviewedByUserId: '123e4567-e89b-42d3-a456-426614174002',
+      reasonCode: 'OWNERSHIP_CONFIRMED',
+      notes: 'Independently reviewed.',
+      reviewedAt: new Date('2026-12-18T12:00:00.000Z'),
+    });
+
+    reviewTxMock.auditLog.create.mockResolvedValue(auditEntry);
 
     prismaMock.auditLog.findMany.mockResolvedValue([auditEntry]);
     prismaMock.auditLog.count.mockResolvedValue(1);
@@ -341,6 +393,288 @@ describe('Admin Audit Logs API (e2e)', () => {
       expect(prismaMock.merchantAccount.count).toHaveBeenCalledWith({
         where: { status: 'REJECTED' },
       });
+    });
+  });
+  describe('Merchant Account Review API', () => {
+    const accountId = '123e4567-e89b-42d3-a456-426614174020';
+    const businessId = '123e4567-e89b-42d3-a456-426614174021';
+
+    const approvalPayload = {
+      action: 'APPROVE',
+      evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+      evidenceReference: 'provider-case-REF-2026-A',
+      reasonCode: 'OWNERSHIP_CONFIRMED',
+      notes: 'Independently reviewed.',
+    };
+
+    it('rejects unauthenticated review requests', async () => {
+      await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .send(approvalPayload)
+        .expect(401);
+
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects regular users from reviewing merchant accounts', async () => {
+      await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${regularUserToken}`)
+        .send(approvalPayload)
+        .expect(403);
+
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects malformed merchant account UUIDs', async () => {
+      await request(app.getHttpServer())
+        .patch('/api/admin/merchant-accounts/not-a-uuid/review')
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send(approvalPayload)
+        .expect(400);
+
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('requires evidence when approving a merchant account', async () => {
+      await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({ action: 'APPROVE' })
+        .expect(400);
+
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid evidence types', async () => {
+      await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({
+          ...approvalPayload,
+          evidenceType: 'UNVERIFIED_SOURCE',
+        })
+        .expect(400);
+
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects evidence references containing eight consecutive digits', async () => {
+      await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({
+          ...approvalPayload,
+          evidenceReference: 'provider-12345678-confirmation',
+        })
+        .expect(400);
+
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('approves eligible accounts and records verification and audit entries', async () => {
+      const response = await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send(approvalPayload)
+        .expect(200);
+
+      expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+
+      expect(reviewTxMock.merchantAccount.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: accountId,
+            status: 'PENDING',
+            verifiedAt: null,
+          },
+          data: expect.objectContaining({
+            status: 'ACTIVE',
+            verifiedAt: expect.any(Date),
+          }),
+        }),
+      );
+
+      expect(
+        reviewTxMock.accountVerificationRecord.create,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            merchantAccountId: accountId,
+            method: 'ADMIN_MANUAL_REVIEW',
+            evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+            evidenceReference: approvalPayload.evidenceReference,
+            status: 'APPROVED',
+            reviewedByUserId: superAdminId,
+          }),
+        }),
+      );
+
+      expect(reviewTxMock.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actorUserId: superAdminId,
+            action: 'MERCHANT_ACCOUNT_APPROVED',
+            targetType: 'MERCHANT_ACCOUNT',
+            targetId: accountId,
+            businessId,
+            metadata: {
+              accountStatus: 'ACTIVE',
+              verificationStatus: 'APPROVED',
+              reasonCode: 'OWNERSHIP_CONFIRMED',
+              evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+            },
+          }),
+        }),
+      );
+
+      expect(response.body.merchantAccount).toEqual(
+        expect.objectContaining({
+          id: accountId,
+          businessId,
+          status: 'ACTIVE',
+          maskedAccountNumber: '****1234',
+        }),
+      );
+
+      expect(response.body.merchantAccount).not.toHaveProperty(
+        'encryptedAccountNumber',
+      );
+      expect(response.body.merchantAccount).not.toHaveProperty('accountNumber');
+
+      expect(response.body.verificationRecord).toEqual(
+        expect.objectContaining({
+          status: 'APPROVED',
+          evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+        }),
+      );
+
+      const auditData = reviewTxMock.auditLog.create.mock.calls[0][0].data;
+
+      expect(auditData.metadata).not.toHaveProperty('evidenceReference');
+      expect(auditData.metadata).not.toHaveProperty('notes');
+    });
+
+    it('rejects eligible accounts and records the rejection', async () => {
+      reviewTxMock.merchantAccount.findUniqueOrThrow.mockResolvedValueOnce({
+        id: accountId,
+        businessId,
+        branchId: null,
+        providerId: '123e4567-e89b-42d3-a456-426614174022',
+        accountName: 'Main Merchant Account',
+        maskedAccountNumber: '****1234',
+        currency: 'ETB',
+        status: 'REJECTED',
+        isDefault: true,
+        verifiedAt: null,
+      });
+
+      reviewTxMock.accountVerificationRecord.create.mockResolvedValueOnce({
+        id: '123e4567-e89b-42d3-a456-426614174024',
+        merchantAccountId: accountId,
+        method: 'ADMIN_MANUAL_REVIEW',
+        evidenceType: null,
+        evidenceReference: null,
+        status: 'REJECTED',
+        reviewedByUserId: superAdminId,
+        reasonCode: 'OWNERSHIP_NOT_CONFIRMED',
+        notes: 'Ownership could not be confirmed.',
+        reviewedAt: new Date('2026-12-18T12:00:00.000Z'),
+      });
+
+      const response = await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send({
+          action: 'REJECT',
+          reasonCode: 'OWNERSHIP_NOT_CONFIRMED',
+          notes: 'Ownership could not be confirmed.',
+        })
+        .expect(200);
+
+      expect(reviewTxMock.merchantAccount.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'REJECTED',
+            verifiedAt: null,
+          }),
+        }),
+      );
+
+      expect(
+        reviewTxMock.accountVerificationRecord.create,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'REJECTED',
+            reviewedByUserId: superAdminId,
+          }),
+        }),
+      );
+
+      expect(reviewTxMock.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'MERCHANT_ACCOUNT_REJECTED',
+            targetId: accountId,
+          }),
+        }),
+      );
+
+      expect(response.body.merchantAccount.status).toBe('REJECTED');
+      expect(response.body.verificationRecord.status).toBe('REJECTED');
+    });
+
+    it('rejects accounts that have already been reviewed', async () => {
+      reviewTxMock.accountVerificationRecord.findFirst.mockResolvedValueOnce({
+        id: '123e4567-e89b-42d3-a456-426614174025',
+      });
+
+      await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send(approvalPayload)
+        .expect(409);
+
+      expect(
+        reviewTxMock.accountVerificationRecord.create,
+      ).not.toHaveBeenCalled();
+      expect(reviewTxMock.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects accounts that are no longer eligible for review', async () => {
+      reviewTxMock.merchantAccount.updateMany.mockResolvedValueOnce({
+        count: 0,
+      });
+
+      await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send(approvalPayload)
+        .expect(409);
+
+      expect(
+        reviewTxMock.accountVerificationRecord.create,
+      ).not.toHaveBeenCalled();
+      expect(reviewTxMock.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('returns not found when the merchant account does not exist', async () => {
+      reviewTxMock.merchantAccount.updateMany.mockResolvedValueOnce({
+        count: 0,
+      });
+      reviewTxMock.merchantAccount.findUnique.mockResolvedValueOnce(null);
+
+      await request(app.getHttpServer())
+        .patch(`/api/admin/merchant-accounts/${accountId}/review`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
+        .send(approvalPayload)
+        .expect(404);
+
+      expect(
+        reviewTxMock.accountVerificationRecord.create,
+      ).not.toHaveBeenCalled();
+      expect(reviewTxMock.auditLog.create).not.toHaveBeenCalled();
     });
   });
 });
