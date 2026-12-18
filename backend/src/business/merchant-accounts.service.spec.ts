@@ -281,6 +281,21 @@ describe('MerchantAccountsService', () => {
     expect(result.status).toBe('ACTIVE');
   });
 
+  it('does not allow a rejected account to be reactivated', async () => {
+    prisma.merchantAccount.findFirst.mockResolvedValue({
+      id: 'account-1',
+      status: 'REJECTED',
+      verifiedAt: null,
+    });
+
+    await expect(
+      service.updateStatusForUser(userId, businessId, 'account-1', {
+        action: 'REACTIVATE',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.merchantAccount.updateMany).not.toHaveBeenCalled();
+  });
   it('does not allow a revoked account to be reactivated', async () => {
     prisma.merchantAccount.findFirst.mockResolvedValue({
       id: 'account-1',

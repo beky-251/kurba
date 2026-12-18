@@ -32,6 +32,8 @@ describe('AdminController', () => {
   it('approves an account using the authenticated administrator identity', async () => {
     const dto = {
       action: 'APPROVE' as const,
+      evidenceType: 'OFFICIAL_PROVIDER_CHANNEL' as const,
+      evidenceReference: 'provider-confirmation-controller-001',
       reasonCode: 'OWNERSHIP_CONFIRMED',
       notes: 'Independent ownership evidence reviewed.',
     };
@@ -69,7 +71,7 @@ describe('AdminController', () => {
     const expected = {
       merchantAccount: {
         id: accountId,
-        status: 'PENDING',
+        status: 'REJECTED',
       },
       verificationRecord: {
         status: 'REJECTED',
@@ -93,6 +95,8 @@ describe('AdminController', () => {
   it('does not accept reviewer identity from the DTO', async () => {
     const dto = {
       action: 'APPROVE' as const,
+      evidenceType: 'OFFICIAL_PROVIDER_CHANNEL' as const,
+      evidenceReference: 'provider-confirmation-controller-002',
       reviewedByUserId: 'forged-user-id',
     };
 

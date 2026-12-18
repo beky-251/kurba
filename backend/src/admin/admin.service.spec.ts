@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AdminService } from './admin.service';
@@ -84,6 +88,8 @@ describe('AdminService', () => {
       reviewerUserId,
       {
         action: 'APPROVE',
+        evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+        evidenceReference: 'provider-confirmation-2026-001',
         reasonCode: 'OWNERSHIP_CONFIRMED',
         notes: 'Independently reviewed.',
       },
@@ -105,6 +111,8 @@ describe('AdminService', () => {
       data: expect.objectContaining({
         merchantAccountId: accountId,
         method: 'ADMIN_MANUAL_REVIEW',
+        evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+        evidenceReference: 'provider-confirmation-2026-001',
         status: 'APPROVED',
         reviewedByUserId: reviewerUserId,
         reasonCode: 'OWNERSHIP_CONFIRMED',
@@ -125,6 +133,7 @@ describe('AdminService', () => {
           accountStatus: 'ACTIVE',
           verificationStatus: 'APPROVED',
           reasonCode: 'OWNERSHIP_CONFIRMED',
+          evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
         },
       }),
     );
@@ -145,7 +154,7 @@ describe('AdminService', () => {
     });
     tx.merchantAccount.findUniqueOrThrow.mockResolvedValue({
       ...account,
-      status: 'PENDING',
+      status: 'REJECTED',
       verifiedAt: null,
     });
 
@@ -165,7 +174,7 @@ describe('AdminService', () => {
         verifiedAt: null,
       },
       data: expect.objectContaining({
-        status: 'PENDING',
+        status: 'REJECTED',
         verifiedAt: null,
       }),
     });
@@ -179,16 +188,28 @@ describe('AdminService', () => {
         targetId: accountId,
         businessId: account.businessId,
         metadata: {
-          accountStatus: 'PENDING',
+          accountStatus: 'REJECTED',
           verificationStatus: 'REJECTED',
           reasonCode: 'OWNERSHIP_NOT_CONFIRMED',
+          evidenceType: null,
         },
       }),
     );
 
-    expect(result.merchantAccount.status).toBe('PENDING');
+    expect(result.merchantAccount.status).toBe('REJECTED');
   });
 
+  it('requires evidence type and reference before approving an account', async () => {
+    await expect(
+      service.reviewMerchantAccount(accountId, reviewerUserId, {
+        action: 'APPROVE',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.merchantAccount.updateMany).not.toHaveBeenCalled();
+    expect(tx.accountVerificationRecord.create).not.toHaveBeenCalled();
+    expect(auditService.record).not.toHaveBeenCalled();
+  });
   it('does not review an account that does not exist', async () => {
     tx.merchantAccount.updateMany.mockResolvedValue({ count: 0 });
     tx.merchantAccount.findUnique.mockResolvedValue(null);
@@ -196,6 +217,8 @@ describe('AdminService', () => {
     await expect(
       service.reviewMerchantAccount(accountId, reviewerUserId, {
         action: 'APPROVE',
+        evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+        evidenceReference: 'provider-confirmation-test-001',
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
 
@@ -212,6 +235,8 @@ describe('AdminService', () => {
     await expect(
       service.reviewMerchantAccount(accountId, reviewerUserId, {
         action: 'APPROVE',
+        evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+        evidenceReference: 'provider-confirmation-test-001',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
 
@@ -227,6 +252,8 @@ describe('AdminService', () => {
     await expect(
       service.reviewMerchantAccount(accountId, reviewerUserId, {
         action: 'APPROVE',
+        evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+        evidenceReference: 'provider-confirmation-test-001',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
 
@@ -258,6 +285,8 @@ describe('AdminService', () => {
     await expect(
       service.reviewMerchantAccount(accountId, reviewerUserId, {
         action: 'APPROVE',
+        evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+        evidenceReference: 'provider-confirmation-test-001',
       }),
     ).rejects.toThrow('Audit storage unavailable.');
 

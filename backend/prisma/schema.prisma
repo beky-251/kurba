@@ -147,6 +147,7 @@ enum MerchantAccountStatus {
   ACTIVE
   SUSPENDED
   REVOKED
+  REJECTED
 }
 
 enum AccountVerificationStatus {
@@ -158,6 +159,12 @@ enum AccountVerificationStatus {
 
 enum AccountVerificationMethod {
   ADMIN_MANUAL_REVIEW
+}
+
+enum AccountVerificationEvidenceType {
+  OFFICIAL_PROVIDER_CHANNEL
+  IN_PERSON_PROVIDER_VERIFICATION
+  AUTHENTICATED_OFFICIAL_DOCUMENT
 }
 
 enum PlatformRole {
@@ -206,7 +213,7 @@ model User {
   memberships BusinessMember[]
 
   accountVerificationReviews AccountVerificationRecord[]
-  auditLogs                   AuditLog[]
+  auditLogs                  AuditLog[]
 
   verificationRequests    VerificationRequest[]
   emailVerificationTokens EmailVerificationToken[]
@@ -365,16 +372,18 @@ model MerchantAccount {
 }
 
 model AccountVerificationRecord {
-  id                String                    @id @default(uuid()) @db.Uuid
-  merchantAccountId String                    @map("merchant_account_id") @db.Uuid
+  id                String                           @id @default(uuid()) @db.Uuid
+  merchantAccountId String                           @map("merchant_account_id") @db.Uuid
   method            AccountVerificationMethod
-  status            AccountVerificationStatus @default(PENDING)
-  reviewedByUserId  String?                   @map("reviewed_by_user_id") @db.Uuid
-  reasonCode        String?                   @map("reason_code") @db.VarChar(100)
-  notes             String?                   @db.VarChar(1000)
-  reviewedAt        DateTime?                 @map("reviewed_at") @db.Timestamptz(6)
-  createdAt         DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  evidenceType      AccountVerificationEvidenceType? @map("evidence_type")
+  evidenceReference String?                          @map("evidence_reference") @db.VarChar(500)
+  status            AccountVerificationStatus        @default(PENDING)
+  reviewedByUserId  String?                          @map("reviewed_by_user_id") @db.Uuid
+  reasonCode        String?                          @map("reason_code") @db.VarChar(100)
+  notes             String?                          @db.VarChar(1000)
+  reviewedAt        DateTime?                        @map("reviewed_at") @db.Timestamptz(6)
+  createdAt         DateTime                         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   merchantAccount MerchantAccount @relation(fields: [merchantAccountId], references: [id], onDelete: Restrict)
   reviewedBy      User?           @relation(fields: [reviewedByUserId], references: [id], onDelete: Restrict)

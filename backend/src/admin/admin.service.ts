@@ -54,6 +54,19 @@ function sanitizeAuditMetadata(
     safe.reasonCode = source.reasonCode as string | null;
   }
 
+  const allowedEvidenceTypes = [
+    'OFFICIAL_PROVIDER_CHANNEL',
+    'IN_PERSON_PROVIDER_VERIFICATION',
+    'AUTHENTICATED_OFFICIAL_DOCUMENT',
+  ];
+
+  if (
+    typeof source.evidenceType === 'string' &&
+    allowedEvidenceTypes.includes(source.evidenceType)
+  ) {
+    safe.evidenceType = source.evidenceType;
+  }
+
   return Object.keys(safe).length > 0 ? safe : null;
 }
 
@@ -87,6 +100,12 @@ export class AdminService {
     const now = new Date();
     const approved = dto.action === 'APPROVE';
 
+    if (approved && (!dto.evidenceType || !dto.evidenceReference?.trim())) {
+      throw new BadRequestException(
+        'Evidence type and evidence reference are required for approval.',
+      );
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const update = await tx.merchantAccount.updateMany({
         where: {
@@ -95,7 +114,7 @@ export class AdminService {
           verifiedAt: null,
         },
         data: {
-          status: approved ? 'ACTIVE' : 'PENDING',
+          status: approved ? 'ACTIVE' : 'REJECTED',
           verifiedAt: approved ? now : null,
           updatedAt: now,
         },
@@ -140,6 +159,8 @@ export class AdminService {
         data: {
           merchantAccountId: accountId,
           method: 'ADMIN_MANUAL_REVIEW',
+          evidenceType: dto.evidenceType,
+          evidenceReference: dto.evidenceReference?.trim(),
           status: approved ? 'APPROVED' : 'REJECTED',
           reviewedByUserId: reviewerUserId,
           reasonCode: dto.reasonCode,
@@ -167,6 +188,7 @@ export class AdminService {
           accountStatus: merchantAccount.status,
           verificationStatus: verificationRecord.status,
           reasonCode: dto.reasonCode ?? null,
+          evidenceType: dto.evidenceType ?? null,
         },
       });
 
