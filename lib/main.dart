@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/verification/presentation/scan_verify_page.dart';
+import 'features/history/presentation/history_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -27,8 +28,7 @@ final appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/history',
-              builder: (context, state) =>
-                  const KurbaPlaceholderPage(title: 'History'),
+              builder: (context, state) => const KurbaHistoryPage(),
             ),
           ],
         ),
@@ -392,7 +392,7 @@ class KurbaHomePage extends StatelessWidget {
                       const SizedBox(height: 24),
                       const Center(
                         child: Text(
-                          'KURBA â€¢ Secure payment verification',
+                          'KURBA Ã¢â‚¬Â¢ Secure payment verification',
                           style: TextStyle(color: Colors.black38, fontSize: 11),
                         ),
                       ),
