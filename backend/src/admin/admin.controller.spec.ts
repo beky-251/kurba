@@ -7,6 +7,7 @@ describe('AdminController', () => {
   const adminService = {
     reviewMerchantAccount: jest.fn(),
     getAuditLogs: jest.fn(),
+    getMerchantAccountQueue: jest.fn(),
   };
 
   const request = {
@@ -144,5 +145,31 @@ describe('AdminController', () => {
     await expect(controller.getAuditLogs(query)).resolves.toEqual(expected);
 
     expect(adminService.getAuditLogs).toHaveBeenCalledWith(query);
+  });
+
+  it('retrieves merchant account queue using validated query parameters', async () => {
+    const query = {
+      status: 'PENDING' as const,
+      page: 2,
+      limit: 10,
+    };
+
+    const expected = {
+      items: [{ id: accountId, status: 'PENDING' }],
+      pagination: {
+        page: 2,
+        limit: 10,
+        total: 1,
+        totalPages: 1,
+      },
+    };
+
+    adminService.getMerchantAccountQueue.mockResolvedValue(expected);
+
+    await expect(controller.getMerchantAccountQueue(query)).resolves.toEqual(
+      expected,
+    );
+
+    expect(adminService.getMerchantAccountQueue).toHaveBeenCalledWith(query);
   });
 });

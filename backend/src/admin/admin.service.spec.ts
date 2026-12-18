@@ -61,6 +61,10 @@ describe('AdminService', () => {
       findMany: jest.fn(),
       count: jest.fn(),
     },
+    merchantAccount: {
+      findMany: jest.fn(),
+      count: jest.fn(),
+    },
   };
 
   const auditService = {
@@ -291,6 +295,88 @@ describe('AdminService', () => {
     ).rejects.toThrow('Audit storage unavailable.');
 
     expect(auditService.record).toHaveBeenCalledTimes(1);
+  });
+  describe('getMerchantAccountQueue', () => {
+    it('returns the pending queue with safe account fields by default', async () => {
+      const items = [
+        {
+          id: accountId,
+          accountName: 'Business Account',
+          maskedAccountNumber: '********5678',
+          status: 'PENDING',
+        },
+      ];
+
+      prisma.merchantAccount.findMany.mockResolvedValue(items);
+      prisma.merchantAccount.count.mockResolvedValue(41);
+
+      const result = await service.getMerchantAccountQueue({});
+
+      expect(prisma.merchantAccount.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'PENDING' },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          skip: 0,
+          take: 20,
+        }),
+      );
+
+      expect(prisma.merchantAccount.count).toHaveBeenCalledWith({
+        where: { status: 'PENDING' },
+      });
+
+      const findManyArgs = prisma.merchantAccount.findMany.mock.calls[0][0];
+
+      expect(findManyArgs.select).not.toHaveProperty('encryptedAccountNumber');
+      expect(findManyArgs.select).not.toHaveProperty('providerConnection');
+
+      expect(findManyArgs.select.verificationRecords.select).not.toHaveProperty(
+        'evidenceReference',
+      );
+      expect(findManyArgs.select.verificationRecords.select).not.toHaveProperty(
+        'notes',
+      );
+
+      expect(result).toEqual({
+        items,
+        pagination: {
+          page: 1,
+          limit: 20,
+          total: 41,
+          totalPages: 3,
+        },
+      });
+    });
+
+    it('applies status filtering and pagination', async () => {
+      prisma.merchantAccount.findMany.mockResolvedValue([]);
+      prisma.merchantAccount.count.mockResolvedValue(11);
+
+      const result = await service.getMerchantAccountQueue({
+        status: 'REJECTED',
+        page: 2,
+        limit: 10,
+      });
+
+      expect(prisma.merchantAccount.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'REJECTED' },
+          skip: 10,
+          take: 10,
+        }),
+      );
+
+      expect(prisma.merchantAccount.count).toHaveBeenCalledWith({
+        where: { status: 'REJECTED' },
+      });
+
+      expect(result.pagination).toEqual({
+        page: 2,
+        limit: 10,
+        total: 11,
+        totalPages: 2,
+      });
+    });
   });
   describe('getAuditLogs', () => {
     it('returns paginated audit logs with safe actor fields', async () => {

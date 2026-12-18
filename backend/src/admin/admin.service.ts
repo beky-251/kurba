@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ReviewMerchantAccountDto } from './dto/review-merchant-account.dto';
 import { AuditLogQueryDto } from './dto/audit-log-query.dto';
+import { MerchantAccountQueueQueryDto } from './dto/merchant-account-queue-query.dto';
 
 function sanitizeAuditMetadata(
   action: string,
@@ -199,6 +200,89 @@ export class AdminService {
     });
   }
 
+  async getMerchantAccountQueue(query: MerchantAccountQueueQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const status = query.status ?? 'PENDING';
+    const where = { status };
+
+    const [items, total] = await Promise.all([
+      this.prisma.merchantAccount.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          businessId: true,
+          branchId: true,
+          providerId: true,
+          accountName: true,
+          maskedAccountNumber: true,
+          currency: true,
+          status: true,
+          isDefault: true,
+          verifiedAt: true,
+          createdAt: true,
+          business: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              status: true,
+            },
+          },
+          branch: {
+            select: {
+              id: true,
+              name: true,
+              isMain: true,
+              isActive: true,
+            },
+          },
+          provider: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              countryCode: true,
+            },
+          },
+          verificationRecords: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: {
+              id: true,
+              status: true,
+              method: true,
+              evidenceType: true,
+              reasonCode: true,
+              reviewedAt: true,
+              createdAt: true,
+              reviewedBy: {
+                select: {
+                  id: true,
+                  firstName: true,
+                  lastName: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.merchantAccount.count({ where }),
+    ]);
+
+    return {
+      items,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
   async getAuditLogs(query: AuditLogQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;

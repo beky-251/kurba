@@ -14,6 +14,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { ReviewMerchantAccountDto } from './dto/review-merchant-account.dto';
+import { MerchantAccountQueueQueryDto } from './dto/merchant-account-queue-query.dto';
 import { AdminService } from './admin.service';
 import { AuditLogQueryDto } from './dto/audit-log-query.dto';
 
@@ -48,6 +49,15 @@ export class AdminController {
     );
   }
 
+  @Get('merchant-accounts')
+  @ApiOperation({
+    summary: 'Retrieve paginated merchant accounts for verification review',
+    description:
+      'Super-admin only. Returns masked account identifiers and safe review metadata.',
+  })
+  getMerchantAccountQueue(@Query() query: MerchantAccountQueueQueryDto) {
+    return this.adminService.getMerchantAccountQueue(query);
+  }
   @Get('audit-logs')
   @ApiOperation({
     summary: 'Retrieve paginated audit logs',
