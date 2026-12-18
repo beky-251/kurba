@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -6,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ReviewMerchantAccountDto } from './dto/review-merchant-account.dto';
+import { AuditLogQueryDto } from './dto/audit-log-query.dto';
 
 const reviewedMerchantAccountSelect = {
   id: true,
@@ -125,5 +127,70 @@ export class AdminService {
         verificationRecord,
       };
     });
+  }
+
+  async getAuditLogs(query: AuditLogQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+
+    const from = query.from ? new Date(query.from) : undefined;
+    const to = query.to ? new Date(query.to) : undefined;
+
+    if (from && to && from > to) {
+      throw new BadRequestException(
+        'The from date must be earlier than or equal to the to date.',
+      );
+    }
+
+    const createdAt: { gte?: Date; lte?: Date } = {};
+
+    if (from) createdAt.gte = from;
+    if (to) createdAt.lte = to;
+
+    const where = {
+      ...(query.action ? { action: query.action } : {}),
+      ...(query.businessId ? { businessId: query.businessId } : {}),
+      ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
+      ...(from || to ? { createdAt } : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          actorUserId: true,
+          action: true,
+          targetType: true,
+          targetId: true,
+          businessId: true,
+          metadata: true,
+          createdAt: true,
+          actor: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true,
+              platformRole: true,
+            },
+          },
+        },
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+
+    return {
+      items,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 }

@@ -53,6 +53,10 @@ describe('AdminService', () => {
     $transaction: jest.fn(
       (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx),
     ),
+    auditLog: {
+      findMany: jest.fn(),
+      count: jest.fn(),
+    },
   };
 
   const auditService = {
@@ -258,5 +262,108 @@ describe('AdminService', () => {
     ).rejects.toThrow('Audit storage unavailable.');
 
     expect(auditService.record).toHaveBeenCalledTimes(1);
+  });
+  describe('getAuditLogs', () => {
+    it('returns paginated audit logs with safe actor fields', async () => {
+      const entries = [
+        {
+          id: 'audit-uuid',
+          actorUserId: reviewerUserId,
+          action: 'MERCHANT_ACCOUNT_APPROVED',
+          targetType: 'MERCHANT_ACCOUNT',
+          targetId: accountId,
+          businessId: 'business-uuid',
+          metadata: { accountStatus: 'ACTIVE' },
+          createdAt: new Date(),
+          actor: {
+            id: reviewerUserId,
+            email: 'admin@example.com',
+            firstName: 'Admin',
+            lastName: 'User',
+            platformRole: 'SUPER_ADMIN',
+          },
+        },
+      ];
+
+      prisma.auditLog.findMany.mockResolvedValue(entries);
+      prisma.auditLog.count.mockResolvedValue(41);
+
+      const result = await service.getAuditLogs({ page: 2, limit: 20 });
+
+      expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 20,
+          take: 20,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: expect.objectContaining({
+            actor: {
+              select: {
+                id: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+                platformRole: true,
+              },
+            },
+          }),
+        }),
+      );
+
+      expect(prisma.auditLog.count).toHaveBeenCalledWith({ where: {} });
+
+      expect(result).toEqual({
+        items: entries,
+        pagination: {
+          page: 2,
+          limit: 20,
+          total: 41,
+          totalPages: 3,
+        },
+      });
+    });
+
+    it('applies action, business, actor, and date filters', async () => {
+      prisma.auditLog.findMany.mockResolvedValue([]);
+      prisma.auditLog.count.mockResolvedValue(0);
+
+      const from = '2026-12-01T00:00:00.000Z';
+      const to = '2026-12-18T23:59:59.000Z';
+
+      await service.getAuditLogs({
+        action: 'MERCHANT_ACCOUNT_APPROVED',
+        businessId: '123e4567-e89b-42d3-a456-426614174000',
+        actorUserId: '123e4567-e89b-42d3-a456-426614174001',
+        from,
+        to,
+      });
+
+      expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            action: 'MERCHANT_ACCOUNT_APPROVED',
+            businessId: '123e4567-e89b-42d3-a456-426614174000',
+            actorUserId: '123e4567-e89b-42d3-a456-426614174001',
+            createdAt: {
+              gte: new Date(from),
+              lte: new Date(to),
+            },
+          },
+        }),
+      );
+    });
+
+    it('rejects an invalid date range', async () => {
+      await expect(
+        service.getAuditLogs({
+          from: '2026-12-18T00:00:00.000Z',
+          to: '2026-12-01T00:00:00.000Z',
+        }),
+      ).rejects.toThrow(
+        'The from date must be earlier than or equal to the to date.',
+      );
+
+      expect(prisma.auditLog.findMany).not.toHaveBeenCalled();
+      expect(prisma.auditLog.count).not.toHaveBeenCalled();
+    });
   });
 });

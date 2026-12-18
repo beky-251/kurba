@@ -6,6 +6,7 @@ describe('AdminController', () => {
 
   const adminService = {
     reviewMerchantAccount: jest.fn(),
+    getAuditLogs: jest.fn(),
   };
 
   const request = {
@@ -116,5 +117,28 @@ describe('AdminController', () => {
       'forged-user-id',
       dto,
     );
+  });
+  it('retrieves audit logs using validated query parameters', async () => {
+    const query = {
+      page: 2,
+      limit: 10,
+      action: 'MERCHANT_ACCOUNT_APPROVED',
+    };
+
+    const expected = {
+      items: [{ id: 'audit-uuid' }],
+      pagination: {
+        page: 2,
+        limit: 10,
+        total: 1,
+        totalPages: 1,
+      },
+    };
+
+    adminService.getAuditLogs.mockResolvedValue(expected);
+
+    await expect(controller.getAuditLogs(query)).resolves.toEqual(expected);
+
+    expect(adminService.getAuditLogs).toHaveBeenCalledWith(query);
   });
 });

@@ -1,5 +1,7 @@
 import {
   Body,
+  Get,
+  Query,
   Controller,
   Param,
   ParseUUIDPipe,
@@ -13,6 +15,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { ReviewMerchantAccountDto } from './dto/review-merchant-account.dto';
 import { AdminService } from './admin.service';
+import { AuditLogQueryDto } from './dto/audit-log-query.dto';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -43,5 +46,14 @@ export class AdminController {
       request.user.userId,
       dto,
     );
+  }
+
+  @Get('audit-logs')
+  @ApiOperation({
+    summary: 'Retrieve paginated audit logs',
+    description: 'Read-only audit history available to super administrators.',
+  })
+  getAuditLogs(@Query() query: AuditLogQueryDto) {
+    return this.adminService.getAuditLogs(query);
   }
 }
