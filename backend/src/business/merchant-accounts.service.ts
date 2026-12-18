@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EncryptionService } from '../common/encryption.service';
 import { CreateMerchantAccountDto } from './dto/create-merchant-account.dto';
 import { UpdateMerchantAccountDto } from './dto/update-merchant-account.dto';
+import { UpdateMerchantAccountStatusDto } from './dto/update-merchant-account-status.dto';
 
 const merchantAccountSelect = {
   id: true,
@@ -200,6 +202,97 @@ export class MerchantAccountsService {
     return this.prisma.merchantAccount.update({
       where: { id: account.id },
       data,
+      select: merchantAccountSelect,
+    });
+  }
+
+  async updateStatusForUser(
+    userId: string,
+    businessId: string,
+    accountId: string,
+    dto: UpdateMerchantAccountStatusDto,
+  ) {
+    await this.requireMembership(userId, businessId, true);
+
+    const account = await this.prisma.merchantAccount.findFirst({
+      where: {
+        id: accountId,
+        businessId,
+      },
+      select: {
+        id: true,
+        status: true,
+        verifiedAt: true,
+      },
+    });
+
+    if (!account) {
+      throw new NotFoundException('Merchant account not found.');
+    }
+
+    let nextStatus: 'ACTIVE' | 'SUSPENDED' | 'REVOKED';
+
+    switch (dto.action) {
+      case 'SUSPEND':
+        if (account.status !== 'PENDING' && account.status !== 'ACTIVE') {
+          throw new BadRequestException(
+            'Only pending or active accounts can be suspended.',
+          );
+        }
+        nextStatus = 'SUSPENDED';
+        break;
+
+      case 'REACTIVATE':
+        if (account.status !== 'SUSPENDED') {
+          throw new BadRequestException(
+            'Only suspended accounts can be reactivated.',
+          );
+        }
+
+        if (!account.verifiedAt) {
+          throw new BadRequestException(
+            'An account must be independently verified before reactivation.',
+          );
+        }
+
+        nextStatus = 'ACTIVE';
+        break;
+
+      case 'REVOKE':
+        if (account.status === 'REVOKED') {
+          throw new BadRequestException(
+            'This merchant account has already been revoked.',
+          );
+        }
+        nextStatus = 'REVOKED';
+        break;
+
+      default:
+        throw new BadRequestException('Unsupported account action.');
+    }
+
+    const result = await this.prisma.merchantAccount.updateMany({
+      where: {
+        id: account.id,
+        businessId,
+        status: account.status,
+      },
+      data: {
+        status: nextStatus,
+      },
+    });
+
+    if (result.count !== 1) {
+      throw new ConflictException(
+        'The merchant account changed before this action could be completed. Refresh and try again.',
+      );
+    }
+
+    return this.prisma.merchantAccount.findFirstOrThrow({
+      where: {
+        id: account.id,
+        businessId,
+      },
       select: merchantAccountSelect,
     });
   }

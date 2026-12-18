@@ -8,6 +8,7 @@ describe('MerchantAccountsController', () => {
     findAllForUser: jest.fn(),
     createForUser: jest.fn(),
     updateForUser: jest.fn(),
+    updateStatusForUser: jest.fn(),
   };
 
   const request = {
@@ -78,6 +79,42 @@ describe('MerchantAccountsController', () => {
 
     expect(merchantAccountsService.updateForUser).toHaveBeenCalledWith(
       'user-1',
+      businessId,
+      accountId,
+      dto,
+    );
+  });
+
+  it('changes account lifecycle status using authenticated and scoped IDs', async () => {
+    const dto = { action: 'SUSPEND' as const };
+    const expected = { id: accountId, status: 'SUSPENDED' };
+
+    merchantAccountsService.updateStatusForUser.mockResolvedValue(expected);
+
+    await expect(
+      controller.updateStatus(request as never, businessId, accountId, dto),
+    ).resolves.toEqual(expected);
+
+    expect(merchantAccountsService.updateStatusForUser).toHaveBeenCalledWith(
+      request.user.userId,
+      businessId,
+      accountId,
+      dto,
+    );
+  });
+
+  it('passes the reactivation action to the service without changing it', async () => {
+    const dto = { action: 'REACTIVATE' as const };
+
+    merchantAccountsService.updateStatusForUser.mockResolvedValue({
+      id: accountId,
+      status: 'ACTIVE',
+    });
+
+    await controller.updateStatus(request as never, businessId, accountId, dto);
+
+    expect(merchantAccountsService.updateStatusForUser).toHaveBeenCalledWith(
+      request.user.userId,
       businessId,
       accountId,
       dto,

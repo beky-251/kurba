@@ -14,6 +14,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CreateMerchantAccountDto } from './dto/create-merchant-account.dto';
 import { UpdateMerchantAccountDto } from './dto/update-merchant-account.dto';
+import { UpdateMerchantAccountStatusDto } from './dto/update-merchant-account-status.dto';
 import { MerchantAccountsService } from './merchant-accounts.service';
 
 interface AuthenticatedRequest extends Request {
@@ -78,6 +79,26 @@ export class MerchantAccountsController {
     @Body() dto: UpdateMerchantAccountDto,
   ) {
     return this.merchantAccountsService.updateForUser(
+      request.user.userId,
+      businessId,
+      accountId,
+      dto,
+    );
+  }
+
+  @Patch(':accountId/status')
+  @ApiOperation({
+    summary: 'Change merchant account lifecycle status',
+    description:
+      'Business owners and managers can suspend or revoke accounts. Reactivation is allowed only for previously verified suspended accounts. Pending accounts cannot be manually activated.',
+  })
+  async updateStatus(
+    @Req() request: AuthenticatedRequest,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @Body() dto: UpdateMerchantAccountStatusDto,
+  ) {
+    return this.merchantAccountsService.updateStatusForUser(
       request.user.userId,
       businessId,
       accountId,

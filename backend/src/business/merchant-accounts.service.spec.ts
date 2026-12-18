@@ -21,6 +21,8 @@ describe('MerchantAccountsService', () => {
       create: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
+      findFirstOrThrow: jest.fn(),
     },
   };
 
@@ -201,5 +203,129 @@ describe('MerchantAccountsService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
 
     expect(prisma.merchantAccount.update).not.toHaveBeenCalled();
+  });
+
+  it('suspends a pending merchant account', async () => {
+    prisma.merchantAccount.findFirst.mockResolvedValue({
+      id: 'account-1',
+      status: 'PENDING',
+      verifiedAt: null,
+    });
+    prisma.merchantAccount.updateMany.mockResolvedValue({ count: 1 });
+    prisma.merchantAccount.findFirstOrThrow.mockResolvedValue({
+      id: 'account-1',
+      status: 'SUSPENDED',
+    });
+
+    const result = await service.updateStatusForUser(
+      userId,
+      businessId,
+      'account-1',
+      { action: 'SUSPEND' },
+    );
+
+    expect(prisma.merchantAccount.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'account-1',
+        businessId,
+        status: 'PENDING',
+      },
+      data: { status: 'SUSPENDED' },
+    });
+    expect(result.status).toBe('SUSPENDED');
+  });
+
+  it('prevents reactivation of an unverified suspended account', async () => {
+    prisma.merchantAccount.findFirst.mockResolvedValue({
+      id: 'account-1',
+      status: 'SUSPENDED',
+      verifiedAt: null,
+    });
+
+    await expect(
+      service.updateStatusForUser(userId, businessId, 'account-1', {
+        action: 'REACTIVATE',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.merchantAccount.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('reactivates a verified suspended merchant account', async () => {
+    prisma.merchantAccount.findFirst.mockResolvedValue({
+      id: 'account-1',
+      status: 'SUSPENDED',
+      verifiedAt: new Date(),
+    });
+    prisma.merchantAccount.updateMany.mockResolvedValue({ count: 1 });
+    prisma.merchantAccount.findFirstOrThrow.mockResolvedValue({
+      id: 'account-1',
+      status: 'ACTIVE',
+    });
+
+    const result = await service.updateStatusForUser(
+      userId,
+      businessId,
+      'account-1',
+      { action: 'REACTIVATE' },
+    );
+
+    expect(prisma.merchantAccount.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'account-1',
+        businessId,
+        status: 'SUSPENDED',
+      },
+      data: { status: 'ACTIVE' },
+    });
+    expect(result.status).toBe('ACTIVE');
+  });
+
+  it('does not allow a revoked account to be reactivated', async () => {
+    prisma.merchantAccount.findFirst.mockResolvedValue({
+      id: 'account-1',
+      status: 'REVOKED',
+      verifiedAt: new Date(),
+    });
+
+    await expect(
+      service.updateStatusForUser(userId, businessId, 'account-1', {
+        action: 'REACTIVATE',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.merchantAccount.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects a concurrent lifecycle update', async () => {
+    prisma.merchantAccount.findFirst.mockResolvedValue({
+      id: 'account-1',
+      status: 'ACTIVE',
+      verifiedAt: new Date(),
+    });
+    prisma.merchantAccount.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.updateStatusForUser(userId, businessId, 'account-1', {
+        action: 'SUSPEND',
+      }),
+    ).rejects.toThrow(
+      'The merchant account changed before this action could be completed. Refresh and try again.',
+    );
+
+    expect(prisma.merchantAccount.findFirstOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('prevents users without management permission from changing account status', async () => {
+    prisma.businessMember.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.updateStatusForUser(userId, businessId, 'account-1', {
+        action: 'SUSPEND',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prisma.merchantAccount.findFirst).not.toHaveBeenCalled();
+    expect(prisma.merchantAccount.updateMany).not.toHaveBeenCalled();
   });
 });
