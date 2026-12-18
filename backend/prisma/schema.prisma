@@ -368,6 +368,7 @@ model MerchantAccount {
   @@index([branchId, status])
   @@index([providerId, status])
   @@index([providerConnectionId])
+  @@index([status, createdAt, id])
   @@map("merchant_accounts")
 }
 
