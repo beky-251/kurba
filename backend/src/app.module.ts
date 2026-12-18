@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module';
 import { BusinessModule } from './business/business.module';
 import { EncryptionModule } from './common/encryption.module';
 import { ProvidersModule } from './providers/providers.module';
+import { AdminModule } from './admin/admin.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -32,6 +33,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     VerificationModule,
     AuthModule,
     BusinessModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [

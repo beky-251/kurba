@@ -1,0 +1,120 @@
+import { AdminController } from './admin.controller';
+import { AdminService } from './admin.service';
+
+describe('AdminController', () => {
+  let controller: AdminController;
+
+  const adminService = {
+    reviewMerchantAccount: jest.fn(),
+  };
+
+  const request = {
+    user: {
+      userId: 'super-admin-uuid',
+      email: 'admin@example.com',
+      platformRole: 'SUPER_ADMIN',
+    },
+  };
+
+  const accountId = '123e4567-e89b-42d3-a456-426614174000';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    controller = new AdminController(adminService as unknown as AdminService);
+  });
+
+  it('should be defined', () => {
+    expect(controller).toBeDefined();
+  });
+
+  it('approves an account using the authenticated administrator identity', async () => {
+    const dto = {
+      action: 'APPROVE' as const,
+      reasonCode: 'OWNERSHIP_CONFIRMED',
+      notes: 'Independent ownership evidence reviewed.',
+    };
+
+    const expected = {
+      merchantAccount: {
+        id: accountId,
+        status: 'ACTIVE',
+      },
+      verificationRecord: {
+        status: 'APPROVED',
+        reviewedByUserId: request.user.userId,
+      },
+    };
+
+    adminService.reviewMerchantAccount.mockResolvedValue(expected);
+
+    await expect(
+      controller.reviewMerchantAccount(accountId, dto, request as never),
+    ).resolves.toEqual(expected);
+
+    expect(adminService.reviewMerchantAccount).toHaveBeenCalledWith(
+      accountId,
+      request.user.userId,
+      dto,
+    );
+  });
+
+  it('rejects an account using the authenticated administrator identity', async () => {
+    const dto = {
+      action: 'REJECT' as const,
+      reasonCode: 'OWNERSHIP_NOT_CONFIRMED',
+    };
+
+    const expected = {
+      merchantAccount: {
+        id: accountId,
+        status: 'PENDING',
+      },
+      verificationRecord: {
+        status: 'REJECTED',
+        reviewedByUserId: request.user.userId,
+      },
+    };
+
+    adminService.reviewMerchantAccount.mockResolvedValue(expected);
+
+    await expect(
+      controller.reviewMerchantAccount(accountId, dto, request as never),
+    ).resolves.toEqual(expected);
+
+    expect(adminService.reviewMerchantAccount).toHaveBeenCalledWith(
+      accountId,
+      request.user.userId,
+      dto,
+    );
+  });
+
+  it('does not accept reviewer identity from the DTO', async () => {
+    const dto = {
+      action: 'APPROVE' as const,
+      reviewedByUserId: 'forged-user-id',
+    };
+
+    adminService.reviewMerchantAccount.mockResolvedValue({
+      merchantAccount: { id: accountId },
+    });
+
+    await controller.reviewMerchantAccount(
+      accountId,
+      dto as never,
+      request as never,
+    );
+
+    expect(adminService.reviewMerchantAccount).toHaveBeenCalledWith(
+      accountId,
+      request.user.userId,
+      dto,
+    );
+
+    expect(adminService.reviewMerchantAccount).not.toHaveBeenCalledWith(
+      accountId,
+      'forged-user-id',
+      dto,
+    );
+  });
+});

@@ -149,6 +149,17 @@ enum MerchantAccountStatus {
   REVOKED
 }
 
+enum AccountVerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  UNAVAILABLE
+}
+
+enum AccountVerificationMethod {
+  ADMIN_MANUAL_REVIEW
+}
+
 enum PlatformRole {
   USER
   SUPER_ADMIN
@@ -193,6 +204,8 @@ model User {
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   memberships BusinessMember[]
+
+  accountVerificationReviews AccountVerificationRecord[]
 
   verificationRequests    VerificationRequest[]
   emailVerificationTokens EmailVerificationToken[]
@@ -341,12 +354,33 @@ model MerchantAccount {
 
   transactions         Transaction[]
   verificationRequests VerificationRequest[]
+  verificationRecords  AccountVerificationRecord[]
 
   @@index([businessId, status])
   @@index([branchId, status])
   @@index([providerId, status])
   @@index([providerConnectionId])
   @@map("merchant_accounts")
+}
+
+model AccountVerificationRecord {
+  id                String                    @id @default(uuid()) @db.Uuid
+  merchantAccountId String                    @map("merchant_account_id") @db.Uuid
+  method            AccountVerificationMethod
+  status            AccountVerificationStatus @default(PENDING)
+  reviewedByUserId  String?                   @map("reviewed_by_user_id") @db.Uuid
+  reasonCode        String?                   @map("reason_code") @db.VarChar(100)
+  notes             String?                   @db.VarChar(1000)
+  reviewedAt        DateTime?                 @map("reviewed_at") @db.Timestamptz(6)
+  createdAt         DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  merchantAccount MerchantAccount @relation(fields: [merchantAccountId], references: [id], onDelete: Restrict)
+  reviewedBy      User?           @relation(fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([merchantAccountId, status, createdAt])
+  @@index([reviewedByUserId, reviewedAt])
+  @@map("account_verification_records")
 }
 
 model EmailVerificationToken {
