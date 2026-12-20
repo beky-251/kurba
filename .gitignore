@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Historical development backups (keep locally, exclude from Git)
+*.step*-backup
+/backend/step238-audit-metadata-backup/
+/backend/step239-billing-review-backup/
