@@ -188,7 +188,11 @@ export default function AuditLogs() {
   }, [appliedFilters, page]);
 
   useEffect(() => {
-    void loadAuditLogs();
+    const timer = window.setTimeout(() => {
+      void loadAuditLogs();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, [loadAuditLogs]);
 
   function updateFilter(field: keyof Filters, value: string) {

@@ -32,6 +32,8 @@ describe('AdminService', () => {
     id: 'verification-uuid',
     merchantAccountId: accountId,
     method: 'ADMIN_MANUAL_REVIEW',
+    evidenceType: 'OFFICIAL_PROVIDER_CHANNEL',
+    evidenceReference: 'provider-confirmation-2026-001',
     status: 'APPROVED',
     reviewedByUserId: reviewerUserId,
     reasonCode: 'OWNERSHIP_CONFIRMED',
@@ -183,7 +185,19 @@ describe('AdminService', () => {
     expect(auditInput.metadata).not.toHaveProperty('accountNumber');
 
     expect(result.merchantAccount).toEqual(account);
-    expect(result.verificationRecord).toEqual(verificationRecord);
+    expect(result.verificationRecord).toEqual({
+      id: verificationRecord.id,
+      merchantAccountId: verificationRecord.merchantAccountId,
+      method: verificationRecord.method,
+      evidenceType: verificationRecord.evidenceType,
+      status: verificationRecord.status,
+      reviewedByUserId: verificationRecord.reviewedByUserId,
+      reasonCode: verificationRecord.reasonCode,
+      reviewedAt: verificationRecord.reviewedAt,
+      createdAt: verificationRecord.createdAt,
+    });
+    expect(result.verificationRecord).not.toHaveProperty('evidenceReference');
+    expect(result.verificationRecord).not.toHaveProperty('notes');
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 

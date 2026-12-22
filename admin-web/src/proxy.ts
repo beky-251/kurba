@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 
 const SESSION_COOKIE = "kurba_admin_session";
 
@@ -6,10 +6,12 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isLoginPage = pathname === "/login";
   const isLoginApi = pathname === "/api/auth/login";
+  const isLogoutApi = pathname === "/api/auth/logout";
 
-  if (isLoginApi) {
+  if (isLoginApi || isLogoutApi) {
     return NextResponse.next();
   }
+
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
 
@@ -88,3 +90,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };
+
+
+

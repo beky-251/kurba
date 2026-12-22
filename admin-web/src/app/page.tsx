@@ -1,3 +1,4 @@
+﻿import LogoutButton from "@/components/LogoutButton";
 import MerchantAccountQueue from "@/components/MerchantAccountQueue";
 import DashboardStats from "@/components/DashboardStats";
 const navigation = [
@@ -79,7 +80,7 @@ function Sidebar() {
             <strong>Platform Admin</strong>
             <span>Super Administrator</span>
           </div>
-          <span className="profile-menu">Ã‚Â·Ã‚Â·Ã‚Â·</span>
+          <span className="profile-menu">Ãƒâ€šÃ‚Â·Ãƒâ€šÃ‚Â·Ãƒâ€šÃ‚Â·</span>
         </div>
       </div>
     </aside>
@@ -109,6 +110,7 @@ export default function Home() {
               <span className="notification-dot"/>
             </button>
             <div className="topbar-avatar">SA</div>
+            <LogoutButton />
           </div>
         </header>
 
@@ -171,11 +173,12 @@ export default function Home() {
           </section>
 
           <footer className="page-footer">
-            <span>KURBA Ã‚Â· Scan. Verify. Confirm.</span>
-            <span>Administration workspace Ã‚Â· Preview</span>
+            <span>KURBA Ãƒâ€šÃ‚Â· Scan. Verify. Confirm.</span>
+            <span>Administration workspace Ãƒâ€šÃ‚Â· Preview</span>
           </footer>
         </div>
       </main>
     </div>
   );
 }
+

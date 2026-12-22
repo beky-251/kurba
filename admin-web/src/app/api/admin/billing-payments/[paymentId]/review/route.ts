@@ -1,5 +1,6 @@
 ﻿import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import { hasValidRequestOrigin } from "@/lib/request-security";
 
 const SESSION_COOKIE = "kurba_admin_session";
 
@@ -11,6 +12,12 @@ export async function PATCH(
   context: { params: Promise<{ paymentId: string }> },
 ) {
   try {
+    if (!hasValidRequestOrigin(request)) {
+      return NextResponse.json(
+        { message: "Invalid request origin." },
+        { status: 403 },
+      );
+    }
     const { paymentId } = await context.params;
 
     if (!UUID_PATTERN.test(paymentId)) {
@@ -33,6 +40,12 @@ export async function PATCH(
     let parsed: unknown;
 
     try {
+    if (!hasValidRequestOrigin(request)) {
+      return NextResponse.json(
+        { message: "Invalid request origin." },
+        { status: 403 },
+      );
+    }
       parsed = await request.json();
     } catch {
       return NextResponse.json(
@@ -119,6 +132,12 @@ export async function PATCH(
     let responseData: unknown;
 
     try {
+    if (!hasValidRequestOrigin(request)) {
+      return NextResponse.json(
+        { message: "Invalid request origin." },
+        { status: 403 },
+      );
+    }
       responseData = responseText ? JSON.parse(responseText) : {};
     } catch {
       responseData = {
@@ -139,3 +158,4 @@ export async function PATCH(
     );
   }
 }
+

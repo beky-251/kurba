@@ -1,9 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
+import { hasValidRequestOrigin } from "@/lib/request-security";
 
 
 const SESSION_COOKIE = "kurba_admin_session";
 
 export async function POST(request: NextRequest) {
+  if (!hasValidRequestOrigin(request)) {
+    return NextResponse.json(
+      { message: "Invalid request origin." },
+      { status: 403 },
+    );
+  }
   let body: unknown;
 
   try {
@@ -124,3 +131,4 @@ export async function POST(request: NextRequest) {
 
   return response;
 }
+

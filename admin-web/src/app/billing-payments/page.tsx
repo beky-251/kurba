@@ -1,10 +1,11 @@
-﻿import Link from "next/link";
+﻿import LogoutButton from "@/components/LogoutButton";
+import Link from "next/link";
 import BillingPaymentsDirectory from "@/components/BillingPaymentsDirectory";
 
 const navigation = [
   { label: "Overview", href: "/", icon: "grid" },
   { label: "Businesses", href: "/businesses", icon: "building" },
-  { label: "Merchant Accounts", href: "/#merchant-accounts", icon: "wallet" },
+  { label: "Merchant Accounts", href: "/merchant-accounts", icon: "wallet" },
   {
     label: "Verification Activity",
     href: "/verification-activity",
@@ -169,6 +170,7 @@ export default function BillingPaymentsPage() {
               <span className="notification-dot" />
             </button>
             <div className="topbar-avatar">SA</div>
+            <LogoutButton />
           </div>
         </header>
 
@@ -198,3 +200,5 @@ export default function BillingPaymentsPage() {
     </div>
   );
 }
+
+

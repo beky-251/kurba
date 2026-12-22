@@ -1,10 +1,11 @@
+﻿import LogoutButton from "@/components/LogoutButton";
 import Link from "next/link";
 import BusinessDirectory from "@/components/BusinessDirectory";
 
 const navigation = [
   { label: "Overview", href: "/", icon: "grid" },
   { label: "Businesses", href: "/businesses", icon: "building" },
-  { label: "Merchant Accounts", href: "/#merchant-accounts", icon: "wallet" },
+  { label: "Merchant Accounts", href: "/merchant-accounts", icon: "wallet" },
   { label: "Verification Activity", href: "/verification-activity", icon: "activity" },
   { label: "Users & Staff", href: "/users", icon: "users" },
   { label: "Providers", href: "/providers", icon: "layers" },
@@ -106,6 +107,7 @@ export default function BusinessesPage() {
               <span className="notification-dot"/>
             </button>
             <div className="topbar-avatar">SA</div>
+            <LogoutButton />
           </div>
         </header>
 
@@ -140,3 +142,5 @@ export default function BusinessesPage() {
     </div>
   );
 }
+
+

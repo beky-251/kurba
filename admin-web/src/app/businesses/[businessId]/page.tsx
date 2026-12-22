@@ -1,3 +1,4 @@
+﻿import LogoutButton from "@/components/LogoutButton";
 import Link from "next/link";
 import { Suspense } from "react";
 import BusinessDetails from "@/components/BusinessDetails";
@@ -5,7 +6,7 @@ import BusinessDetails from "@/components/BusinessDetails";
 const navigation = [
   { label: "Overview", href: "/", icon: "grid" },
   { label: "Businesses", href: "/businesses", icon: "building" },
-  { label: "Merchant Accounts", href: "/#merchant-accounts", icon: "wallet" },
+  { label: "Merchant Accounts", href: "/merchant-accounts", icon: "wallet" },
   { label: "Verification Activity", href: "/verification-activity", icon: "activity" },
   { label: "Users & Staff", href: "/users", icon: "users" },
   { label: "Providers", href: "/providers", icon: "layers" },
@@ -109,6 +110,7 @@ async function BusinessDetailsPageContent({
               Live data
             </div>
             <div className="topbar-avatar">SA</div>
+            <LogoutButton />
           </div>
         </header>
 
@@ -158,3 +160,5 @@ export default function BusinessDetailsPage({
     </Suspense>
   );
 }
+
+

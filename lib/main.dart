@@ -1,71 +1,168 @@
 import 'package:material_ui/material_ui.dart';
-
-import 'features/profile/presentation/profile_page.dart';
-
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'features/auth/presentation/login_page.dart';
+import 'features/auth/presentation/register_page.dart';
+import 'features/auth/presentation/verify_email_page.dart';
+import 'features/auth/providers/auth_provider.dart';
+import 'features/profile/presentation/profile_page.dart';
 import 'features/verification/presentation/scan_verify_page.dart';
 import 'features/history/presentation/history_page.dart';
 import 'features/reports/presentation/reports_page.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(const ProviderScope(child: MyApp()));
 }
 
-final appRouter = GoRouter(
-  initialLocation: '/',
-  routes: [
-    StatefulShellRoute.indexedStack(
-      builder: (context, state, navigationShell) {
-        return KurbaNavigationShell(navigationShell: navigationShell);
-      },
-      branches: [
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/',
-              builder: (context, state) => const KurbaHomePage(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/history',
-              builder: (context, state) => const KurbaHistoryPage(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/scan',
-              builder: (context, state) => const ScanVerifyPage(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/reports',
-              builder: (context, state) => const KurbaReportsPage(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/profile',
-              builder: (context, state) => const KurbaProfilePage(),
-            ),
-          ],
-        ),
-      ],
-    ),
-  ],
-);
+late GoRouter appRouter;
 
-class MyApp extends StatelessWidget {
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refreshNotifier = _RouterRefreshNotifier();
+
+  ref.listen<AsyncValue<AuthSession?>>(
+    authProvider,
+    (previous, next) {
+      refreshNotifier.refresh();
+    },
+  );
+
+  final router = GoRouter(
+    initialLocation: '/splash',
+    refreshListenable: refreshNotifier,
+    redirect: (context, state) {
+      final authState = ref.read(authProvider);
+      final location = state.matchedLocation;
+
+      if (authState.isLoading) {
+        final isPublicAuthPage = location == '/login' ||
+            location == '/register' ||
+            location == '/verify-email';
+
+        return location == '/splash' || isPublicAuthPage
+            ? null
+            : '/splash';
+      }
+
+      final isAuthenticated = authState.asData?.value != null;
+      final isLoginPage = location == '/login';
+      final isRegisterPage = location == '/register';
+      final isVerifyEmailPage = location == '/verify-email';
+      final isSplashPage = location == '/splash';
+
+      if (!isAuthenticated) {
+        if (isLoginPage || isRegisterPage || isVerifyEmailPage) {
+          return null;
+        }
+        return '/login';
+      }
+
+      if (isLoginPage || isRegisterPage || isSplashPage) {
+        return '/';
+      }
+
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const KurbaSplashPage(),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginPage(),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterPage(),
+      ),
+      GoRoute(
+        path: '/verify-email',
+        builder: (context, state) => VerifyEmailPage(
+          initialToken: state.uri.queryParameters['token'],
+        ),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return KurbaNavigationShell(
+            navigationShell: navigationShell,
+          );
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (context, state) => const KurbaHomePage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/history',
+                builder: (context, state) => const KurbaHistoryPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/scan',
+                builder: (context, state) => const ScanVerifyPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/reports',
+                builder: (context, state) => const KurbaReportsPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (context, state) => const KurbaProfilePage(),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+
+  ref.onDispose(() {
+    router.dispose();
+    refreshNotifier.dispose();
+  });
+
+  return router;
+});
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
+class KurbaSplashPage extends StatelessWidget {
+  const KurbaSplashPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Color(0xFFF7F8FA),
+      body: Center(
+        child: CircularProgressIndicator(
+          color: Color(0xFFF59E0B),
+        ),
+      ),
+    );
+  }
+}
+
+class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
   static const navy = Color(0xFF101827);
@@ -73,7 +170,7 @@ class MyApp extends StatelessWidget {
   static const background = Color(0xFFF7F8FA);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp.router(
       title: 'KURBA',
       debugShowCheckedModeBanner: false,
@@ -87,11 +184,10 @@ class MyApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-      routerConfig: appRouter,
+      routerConfig: appRouter = ref.watch(appRouterProvider),
     );
   }
 }
-
 class KurbaNavigationShell extends StatelessWidget {
   const KurbaNavigationShell({required this.navigationShell, super.key});
 
@@ -394,7 +490,7 @@ class KurbaHomePage extends StatelessWidget {
                       const SizedBox(height: 24),
                       const Center(
                         child: Text(
-                          'KURBA ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ Secure payment verification',
+                          'KURBA ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ Secure payment verification',
                           style: TextStyle(color: Colors.black38, fontSize: 11),
                         ),
                       ),
@@ -451,3 +547,6 @@ class KurbaPlaceholderPage extends StatelessWidget {
     );
   }
 }
+
+
+

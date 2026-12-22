@@ -1,4 +1,4 @@
-﻿import {
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -271,7 +271,17 @@ export class AdminService {
 
       return {
         merchantAccount,
-        verificationRecord,
+        verificationRecord: {
+          id: verificationRecord.id,
+          merchantAccountId: verificationRecord.merchantAccountId,
+          method: verificationRecord.method,
+          evidenceType: verificationRecord.evidenceType,
+          status: verificationRecord.status,
+          reviewedByUserId: verificationRecord.reviewedByUserId,
+          reasonCode: verificationRecord.reasonCode,
+          reviewedAt: verificationRecord.reviewedAt,
+          createdAt: verificationRecord.createdAt,
+        },
       };
     });
   }
